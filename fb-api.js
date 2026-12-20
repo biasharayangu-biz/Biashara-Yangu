@@ -199,7 +199,7 @@
         await db.doc('config/settings').set({ prices: { '6m': a6, '12m': a12 } }, { merge: true }); return R(200, { ok: true });
       }
       if (p === '/api/admin/paysettings') {
-        var type = ['till', 'paybill', 'phone'].indexOf(b.type) >= 0 ? b.type : 'till';
+        var type = ['till', 'paybill', 'pochi', 'phone'].indexOf(b.type) >= 0 ? b.type : 'till';
         await db.doc('config/settings').set({ payTo: { type: type, number: String(b.number || '').replace(/[^\d]/g, '').slice(0, 12), account: clean(b.account, 30), name: clean(b.name, 40) || 'BIASHARA YANGU' } }, { merge: true }); return R(200, { ok: true });
       }
       if (p === '/api/admin/tool') {

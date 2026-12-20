@@ -147,7 +147,7 @@ function renderClaims(){const c=(me.claims||[]);$('claims').innerHTML=c.map(x=>x
 function howTo(){const t=payTo.type,n=payTo.number;
   if(!n){$('howTo').innerHTML='Payments are not open yet. Please check back soon.';$('claimBtn').disabled=true;return}
   $('claimBtn').disabled=false;
-  const where=t==='paybill'?'Paybill number <b class="n">'+n+'</b>, account <b>'+(payTo.account||'your phone number')+'</b>':t==='phone'?'Send Money to <b class="n">'+n+'</b>':'Buy Goods Till number <b class="n">'+n+'</b>';
+  const where=t==='paybill'?'Paybill number <b class="n">'+n+'</b>, account <b>'+(payTo.account||'your phone number')+'</b>':t==='pochi'?'Pochi La Biashara number <b class="n">'+n+'</b> (M-Pesa → Lipa na M-Pesa → Pochi La Biashara)':t==='phone'?'Send Money to <b class="n">'+n+'</b>':'Buy Goods Till number <b class="n">'+n+'</b>';
   $('howTo').innerHTML='<b>1.</b> Open M-Pesa on your phone and pay <b>KSh '+prices[plan]+'</b> to '+where+' ('+(payTo.name||'BIASHARA YANGU')+').<br><b>2.</b> Type the confirmation code from the SMS below.'}
 $('tLogin').onclick=()=>{$('tLogin').classList.add('on');$('tReg').classList.remove('on');$('fLogin').classList.remove('hide');$('fReg').classList.add('hide')};
 $('tReg').onclick=()=>{$('tReg').classList.add('on');$('tLogin').classList.remove('on');$('fReg').classList.remove('hide');$('fLogin').classList.add('hide')};
