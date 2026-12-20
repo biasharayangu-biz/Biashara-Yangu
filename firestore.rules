@@ -1,0 +1,52 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+    function profile() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function activeSub() {
+      return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && profile().status != 'suspended' && profile().expires != null && profile().expires > request.time;
+    }
+
+    // First-time admin setup: possible only while config/setup does not exist, and both documents are written together.
+    match /admins/{id} {
+      allow read: if signedIn() && (request.auth.uid == id || isAdmin());
+      allow create: if signedIn() && request.auth.uid == id
+        && !exists(/databases/$(database)/documents/config/setup)
+        && existsAfter(/databases/$(database)/documents/config/setup);
+      allow update, delete: if false;
+    }
+    match /config/setup {
+      allow read: if true;
+      allow create: if signedIn() && !exists(/databases/$(database)/documents/config/setup)
+        && existsAfter(/databases/$(database)/documents/admins/$(request.auth.uid));
+      allow update, delete: if false;
+    }
+    match /config/settings { allow read: if true; allow write: if isAdmin() || (signedIn() && !exists(/databases/$(database)/documents/config/setup)); }
+    match /logins/{phone} { allow read: if true; allow write: if isAdmin(); }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if isAdmin() || (signedIn() && request.auth.uid == uid
+        && request.resource.data.role == 'farmer' && request.resource.data.status == 'active'
+        && request.resource.data.expires == null
+        && request.resource.data.keys().hasOnly(['role','name','phone','ward','status','expires','created']));
+      allow update: if isAdmin() || (signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','ward']));
+      allow delete: if isAdmin();
+    }
+
+    // The document id IS the M-Pesa code, so one code can only be submitted once.
+    match /claims/{code} {
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if signedIn() && code.matches('[A-Z0-9]{10}')
+        && request.resource.data.uid == request.auth.uid && request.resource.data.status == 'pending';
+      allow update, delete: if isAdmin();
+    }
+    match /payments/{id} { allow read, write: if isAdmin(); }
+
+    // The Feed Balancer itself is only readable by active subscribers and admins.
+    match /content/{id} { allow read: if isAdmin() || activeSub(); allow write: if isAdmin(); }
+  }
+}
