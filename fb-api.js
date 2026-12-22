@@ -4,6 +4,34 @@
   'use strict';
   var cfg = window.FIREBASE_CONFIG || {};
   var configured = cfg.apiKey && !/^PASTE/i.test(cfg.apiKey) && window.firebase;
+
+  // ---------- offline support: installable app + cached pages ----------
+  if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  }
+  // ---------- show / hide password toggle ----------
+  (function () {
+    var css = document.createElement('style');
+    css.textContent = '.pwwrap{position:relative;display:block}.pwwrap>input{padding-right:46px!important;margin:0}' +
+      '.pwtog{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:38px;height:34px;border:0;background:transparent;cursor:pointer;color:#5a5346;display:flex;align-items:center;justify-content:center;border-radius:6px;padding:0}' +
+      '.pwtog:hover,.pwtog:focus-visible{color:#0b3d2e;background:rgba(184,134,11,.15);outline:none}.pwtog svg{width:22px;height:22px}';
+    var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+    var OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.9 10.9 0 0 1 12 19c-7 0-11-7-11-7a19.8 19.8 0 0 1 5.06-5.94M9.9 4.24A10.9 10.9 0 0 1 12 5c7 0 11 7 11 7a19.9 19.9 0 0 1-3.17 4.19M14.12 14.12a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/></svg>';
+    function wrap(inp) {
+      if (inp.parentNode.className === 'pwwrap') return;
+      var w = document.createElement('span'); w.className = 'pwwrap';
+      inp.parentNode.insertBefore(w, inp); w.appendChild(inp);
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'pwtog'; b.tabIndex = 0;
+      b.setAttribute('aria-label', 'Show password'); b.setAttribute('aria-pressed', 'false'); b.innerHTML = EYE;
+      b.addEventListener('click', function () {
+        var show = inp.type === 'password'; inp.type = show ? 'text' : 'password';
+        b.innerHTML = show ? OFF : EYE; b.setAttribute('aria-pressed', show ? 'true' : 'false'); b.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+      });
+      w.appendChild(b);
+    }
+    function run() { document.head.appendChild(css); [].slice.call(document.querySelectorAll('input[type=password]')).forEach(wrap); }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+  })();
   var MAP = { '/': 'index.html', '/admin': 'admin.html', '/app': 'app.html' };
   Object.defineProperty(window, '__nav', { set: function (v) { location.href = MAP[String(v).split('?')[0]] || 'index.html'; } });
   var DOM = 'farmers.biasharayangu.app';
@@ -17,6 +45,9 @@
       o = o || {};
       if (typeof u !== 'string' || u.indexOf('/api/') !== 0) return rawFetch(u, o);
       var body = {}; try { body = o.body ? JSON.parse(o.body) : {}; } catch (e) {}
+      if (navigator.onLine === false && (o.method || 'GET').toUpperCase() !== 'GET' && u.indexOf('/api/logout') !== 0) {
+        return Promise.resolve(new Response(JSON.stringify({ error: 'No internet connection. Connect to data or Wi-Fi and try again.' }), { status: 503, headers: { 'Content-Type': 'application/json' } }));
+      }
       return route((o.method || 'GET').toUpperCase(), u.split('?')[0], body, u).then(function (r) {
         if (r.raw !== undefined) return new Response(r.raw, { status: 200, headers: { 'Content-Type': r.type } });
         return new Response(JSON.stringify(r.json), { status: r.status, headers: { 'Content-Type': 'application/json' } });
@@ -45,6 +76,13 @@
 
   firebase.initializeApp(cfg);
   var auth = firebase.auth(), db = firebase.firestore(), Ts = firebase.firestore.Timestamp;
+  // keep a copy of everything read, on the phone, so the app opens and works without internet
+  try { if (db.enablePersistence) db.enablePersistence({ synchronizeTabs: true }).catch(function () {}); } catch (e) {}
+  // while offline, read straight from that saved copy instead of waiting for the network
+  ['DocumentReference', 'Query'].forEach(function (n) {
+    var C = firebase.firestore[n]; if (!C || !C.prototype || !C.prototype.get) return; var g = C.prototype.get;
+    C.prototype.get = function (o) { if (navigator.onLine === false && !o) o = { source: 'cache' }; return g.call(this, o); };
+  });
   var authReady = new Promise(function (res) { var un = auth.onAuthStateChanged(function (u) { un(); res(u); }); });
 
   // ---------- helpers ----------
